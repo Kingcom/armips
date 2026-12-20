@@ -359,9 +359,11 @@ bool ElfRelocator::relocateFile(ElfRelocatorFile& file, int64_t& relocationAddre
 				int symSection = sym.st_shndx;
 				
 				RelocationData relData;
+				relData.hasImplicitAddend = !isRela;
+				relData.symbolNumber = symNum;
 				relData.opcode = sectionData.getDoubleWord(pos, elf->getEndianness());
 				relData.opcodeOffset = pos+relocationOffsets[index];
-				relData.addend = rela.r_addend;
+				relData.addend = isRela ? rela.r_addend : relocator->getImplicitAddend(rela.getType(), relData);
 				relocator->setSymbolAddress(relData,sym.st_value,sym.st_info & 0xF);
 
 				// externs?
@@ -390,11 +392,11 @@ bool ElfRelocator::relocateFile(ElfRelocatorFile& file, int64_t& relocationAddre
 						continue;
 					}
 					
-					relData.relocationBase = (unsigned int) label->getValue();
+					relData.relocationBase = (unsigned int) label->getValue() + relData.addend;
 					relData.targetSymbolType = label->isData() ? STT_OBJECT : STT_FUNC;
 					relData.targetSymbolInfo = label->getInfo();
 				} else {
-					relData.relocationBase = relocationOffsets[symSection]+relData.symbolAddress;
+					relData.relocationBase = relocationOffsets[symSection] + relData.symbolAddress + relData.addend;
 				}
 
 				std::vector<std::string> errors;

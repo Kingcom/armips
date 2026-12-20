@@ -28,6 +28,7 @@ public:
 	virtual ~IElfRelocator() {};
 	virtual int expectedMachine() const = 0;
 	virtual bool isDummyRelocationType(int type) const { return false; }
+	virtual int64_t getImplicitAddend(int type, RelocationData &data) const = 0;
 	virtual bool relocateOpcode(int type, const RelocationData& data, std::vector<RelocationAction>& actions, std::vector<std::string>& errors) = 0;
 	virtual bool finish(std::vector<RelocationAction>& actions, std::vector<std::string>& errors) { return true; }
 	virtual void setSymbolAddress(RelocationData& data, int64_t symbolAddress, int symbolType) = 0;

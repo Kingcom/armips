@@ -9,6 +9,12 @@ int ShElfRelocator::expectedMachine() const
 	return EM_SH2;
 }
 
+int64_t ShElfRelocator::getImplicitAddend(int type, RelocationData& data) const
+{
+	// TODO
+	return 0;
+}
+
 bool ShElfRelocator::relocateOpcode(int type, const RelocationData& data, std::vector<RelocationAction>& actions, std::vector<std::string>& errors)
 {
 	unsigned int op = data.opcode;

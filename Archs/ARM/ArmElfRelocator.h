@@ -19,6 +19,7 @@ public:
 	int expectedMachine() const override;
 	bool isDummyRelocationType(int type) const override;
 
+	int64_t getImplicitAddend(int type, RelocationData& data) const override;
 	bool relocateOpcode(int type, const RelocationData& data, std::vector<RelocationAction>& actions, std::vector<std::string>& errors) override;
 	void setSymbolAddress(RelocationData& data, int64_t symbolAddress, int symbolType) override;
 

@@ -21,18 +21,27 @@ class MipsElfRelocator: public IElfRelocator
 {
 public:
 	int expectedMachine() const override;
+	int64_t getImplicitAddend(int type, RelocationData &data) const override;
 	bool relocateOpcode(int type, const RelocationData& data, std::vector<RelocationAction>& actions, std::vector<std::string>& errors) override;
 	bool finish(std::vector<RelocationAction>& actions, std::vector<std::string>& errors) override;
 	void setSymbolAddress(RelocationData& data, int64_t symbolAddress, int symbolType) override;
 	std::unique_ptr<CAssemblerCommand> generateCtorStub(std::vector<ElfRelocatorCtor>& ctors) override;
 private:
-	bool processHi16Entries(uint32_t lo16Opcode, int64_t lo16RelocationBase, std::vector<RelocationAction>& actions, std::vector<std::string>& errors);
+	bool processHi16Entries(uint32_t lo16Opcode, uint32_t lo16SymbolNum, int64_t lo16RelocationBase, std::vector<RelocationAction>& actions, std::vector<std::string>& errors);
 
 	struct Hi16Entry
 	{
-		Hi16Entry(int64_t offset, int64_t relocationBase, uint32_t opcode) : offset(offset), relocationBase(relocationBase), opcode(opcode) {}
+		Hi16Entry(int64_t offset, int64_t relocationBase, uint32_t symbolNum, uint32_t opcode) :
+			offset(offset),
+			relocationBase(relocationBase),
+			symbolNum(symbolNum),
+			opcode(opcode)
+		{
+		}
+
 		int64_t offset;
 		int64_t relocationBase;
+		uint32_t symbolNum;
 		uint32_t opcode;
 	};
 

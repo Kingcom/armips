@@ -3,6 +3,12 @@
 
 .definelabel value,10007FFFh
 
-.importobj "object_code.o"
+.area 0x20
+.importobj "object_code_o32.o"
+.endarea
+
+.area 0x20
+.importobj "object_code_n32.o"
+.endarea
 
 .close

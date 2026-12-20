@@ -26,11 +26,40 @@ int ArmElfRelocator::expectedMachine() const
 	return EM_ARM;
 }
 
+int64_t ArmElfRelocator::getImplicitAddend(int type, RelocationData& data) const
+{
+	uint32_t opcode = data.opcode;
+
+	switch (type)
+	{
+	case R_ARM_ABS32:
+	case R_ARM_TARGET1:
+		return opcode;
+	case R_ARM_THM_CALL:
+		{
+			unsigned short first = opcode & 0xFFFF;
+			unsigned short second = (opcode >> 16) & 0xFFFF;
+			int opField = ((first & 0x7FF) << 11) | (second & 0x7FF);
+			return signExtend(opField << 1,23);
+		}
+	case R_ARM_CALL:
+	case R_ARM_JUMP24:
+		{
+			int opField = (opcode & 0xFFFFFF) << 2;
+			return signExtend(opField,26);
+		}
+	default:
+		return 0;
+	}
+}
+
 /*
 	S = symbol address
 	T = 1 if symbol is a thumb mode function, 0 otherwise
 	P = offset of opcode
 	A = addend
+
+	data.relocationBase = S+A
 */
 
 bool ArmElfRelocator::relocateOpcode(int type, const RelocationData& data, std::vector<RelocationAction>& actions, std::vector<std::string>& errors)
@@ -44,18 +73,13 @@ bool ArmElfRelocator::relocateOpcode(int type, const RelocationData& data, std::
 	{
 	case R_ARM_ABS32:		// (S + A) | T
 	case R_ARM_TARGET1:
-		opcode = (int) (opcode + data.relocationBase) | t;
+		opcode = (int) data.relocationBase | t;
 		break;
 	case R_ARM_THM_CALL:	// ((S + A) | T) - P
 		{
-			unsigned short first = opcode & 0xFFFF;
-			unsigned short second = (opcode >> 16) & 0xFFFF;
-			int opField = ((first & 0x7FF) << 11) | (second & 0x7FF);
-			int a = signExtend(opField << 1,23);
-			int value = (s+a) - p;
-
-			first &= ~0x7FF;
-			second &= ~0x7FF;
+			unsigned short first = (opcode & 0xFFFF) & ~0x7FF;
+			unsigned short second = ((opcode >> 16) & 0xFFFF) & ~0x7FF;
+			int value = data.relocationBase - p;
 
 			if (t == 1)
 			{
@@ -96,11 +120,9 @@ bool ArmElfRelocator::relocateOpcode(int type, const RelocationData& data, std::
 	case R_ARM_JUMP24:		// ((S + A) | T) - P
 		{
 			int condField = (opcode >> 28) & 0xF;
-			int opField = (opcode & 0xFFFFFF) << 2;
 			opcode &= ~0xFFFFFF;
 
-			int a = signExtend(opField,26);
-			int value = (s+a) - p;
+			int value = data.relocationBase - p;
 
 			if (t == 1)
 			{

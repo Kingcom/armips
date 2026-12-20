@@ -4,27 +4,45 @@
 #include "Core/Common.h"
 #include "Parser/Parser.h"
 
+inline int signExtend(int value, int bitsLength)
+{
+	return (value << (32-bitsLength)) >> (32-bitsLength);
+}
+
 int MipsElfRelocator::expectedMachine() const
 {
 	return EM_MIPS;
 }
 
-bool MipsElfRelocator::processHi16Entries(uint32_t lo16Opcode, int64_t lo16RelocationBase, std::vector<RelocationAction>& actions, std::vector<std::string>& errors)
+int64_t MipsElfRelocator::getImplicitAddend(int type, RelocationData &data) const
+{
+	switch (type)
+	{
+		case R_MIPS_26: //j, jal
+			return (((data.opcode&0x03FFFFFF)+(data.relocationBase>>2))&0x03FFFFFF);
+		case R_MIPS_HI16:
+			return signExtend(data.opcode &  0xFFFF, 16) << 16;
+		case R_MIPS_LO16:
+			return signExtend(data.opcode &  0xFFFF, 16);
+		default:
+			return 0;
+	}
+}
+
+bool MipsElfRelocator::processHi16Entries(uint32_t lo16Opcode, uint32_t lo16SymbolNum, int64_t lo16RelocationBase, std::vector<RelocationAction>& actions, std::vector<std::string>& errors)
 {
 	bool result = true;
 
 	for (const Hi16Entry &hi16: hi16Entries)
 	{
-		if (hi16.relocationBase != lo16RelocationBase)
+		if (hi16.symbolNum != lo16SymbolNum)
 		{
 			errors.push_back(tfm::format("Mismatched R_MIPS_HI16 with R_MIPS_LO16 of a different symbol"));
 			result = false;
 			continue;
 		}
 
-		int32_t addend = (int32_t)((hi16.opcode & 0xFFFF) << 16) + (int16_t)(lo16Opcode & 0xFFFF);
-		int64_t fullPosition = addend + hi16.relocationBase;
-		uint32_t opcode = (hi16.opcode & 0xffff0000) | (((fullPosition >> 16) + ((fullPosition & 0x8000) != 0)) & 0xFFFF);
+		uint32_t opcode = (hi16.opcode & 0xffff0000) | (((hi16.relocationBase >> 16) + ((lo16RelocationBase & 0x8000) != 0)) & 0xFFFF);
 		actions.emplace_back(hi16.offset, opcode);
 	}
 
@@ -40,18 +58,27 @@ bool MipsElfRelocator::relocateOpcode(int type, const RelocationData& data, std:
 	switch (type)
 	{
 	case R_MIPS_26: //j, jal
-		op = (op & 0xFC000000) | (((op&0x03FFFFFF)+(data.relocationBase>>2))&0x03FFFFFF);
+		op = (op & 0xFC000000) | ((data.relocationBase>>2)&0x03FFFFFF);
 		break;
 	case R_MIPS_32:
 		op += (int) data.relocationBase;
 		break;
 	case R_MIPS_HI16:
-		hi16Entries.emplace_back(data.opcodeOffset, data.relocationBase, data.opcode);
+		// With an implicit addend the actual value depends on the associated LO16 relocation, so we will have to defer it
+		if (data.hasImplicitAddend)
+		{
+			hi16Entries.emplace_back(data.opcodeOffset, data.relocationBase, data.symbolNumber, data.opcode);
+			return true;
+		}
+
+		op = (data.opcode & 0xffff0000) | (((data.relocationBase >> 16) + ((data.relocationBase & 0x8000) != 0)) & 0xFFFF);
 		break;
 	case R_MIPS_LO16:
-		if (!processHi16Entries(op, data.relocationBase, actions, errors))
-			result = false;
-		op = (op&0xffff0000) | (((op&0xffff)+data.relocationBase)&0xffff);
+		// See the HI16 entry
+		if (data.hasImplicitAddend && !processHi16Entries(op, data.symbolNumber, data.relocationBase, actions, errors))
+			result =false;
+
+		op = (op&0xffff0000) | (data.relocationBase&0xffff);
 		break;
 	default:
 		errors.emplace_back(tfm::format("Unknown MIPS relocation type %d",type));
@@ -66,7 +93,7 @@ bool MipsElfRelocator::finish(std::vector<RelocationAction>& actions, std::vecto
 {
 	// This shouldn't happen. If it does, relocate as if there was no lo16 opcode
 	if (!hi16Entries.empty())
-		return processHi16Entries(0, hi16Entries.front().relocationBase, actions, errors);
+		return processHi16Entries(0, hi16Entries.front().symbolNum, hi16Entries.front().relocationBase, actions, errors);
 	return true;
 }
 

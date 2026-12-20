@@ -117,7 +117,10 @@ struct RelocationData
 	uint32_t opcode;
 	int32_t addend;
 
+	uint32_t symbolNumber;
 	int64_t symbolAddress;
 	int targetSymbolType;
 	int targetSymbolInfo;
+
+	bool hasImplicitAddend = false;
 };
